@@ -1,0 +1,154 @@
+<!doctype html><html lang="mr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#bfe9ff">
+<title>सरका-सरकी</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Baloo 2',system-ui,sans-serif;background:linear-gradient(#bfe9ff,#e9fbe5) fixed;color:#17315c;min-height:100dvh;overflow-x:hidden}
+[hidden]{display:none!important}
+section{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+h1{font-size:3rem;line-height:1.3}.logo{width:min(60vw,240px);height:auto}
+button,input,select{font:inherit;font-size:1.1rem;padding:11px 18px;border-radius:16px;border:2px solid #17315c22;background:#fff;color:inherit}
+section>button,input,select{width:min(100%,320px)}#cpuopts{display:contents}
+.main{background:#ffcf3f;border:0;box-shadow:0 4px 0 #d99a00;font-weight:800}
+#game{justify-content:flex-start;padding:10px}
+header{display:flex;gap:8px;width:100%;max-width:520px}header span{flex:1;padding:8px;border-radius:14px;text-align:center;background:#fff;border:3px solid transparent}
+.c0{color:#d9363e}.c1{color:#1f56d6}header .on{border-color:currentColor;font-weight:800}
+#menu{position:absolute;right:10px;top:66px;display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px;border-radius:18px;box-shadow:0 8px 24px #17315c44;z-index:2}
+#board{width:min(100%,520px,75dvh);margin:auto;background:#fff8e7;border-radius:28px;box-shadow:0 8px 0 #e9c979;touch-action:manipulation}
+.line{stroke:#c58b3c;stroke-width:6;stroke-linecap:round}.dot{fill:#c58b3c}
+.dot.legal{fill:#35c46a;stroke:#35c46a66;stroke-width:14;animation:pulse 1s infinite alternate}
+.piece{transition:transform .25s ease}.piece circle{stroke:#fff;stroke-width:5;filter:drop-shadow(0 4px 2px #0004)}
+.p0 circle{fill:#ff5a5f}.p1 circle{fill:#2f6bed}.piece text{fill:#fff;font-size:21px;font-weight:800;text-anchor:middle}
+.sel circle{stroke:#ffcf3f;stroke-width:8}.won circle{animation:pulse .5s infinite alternate}
+@keyframes pulse{to{opacity:.55}}
+dialog{margin:auto;width:min(90%,360px);border:0;border-radius:20px;padding:20px;color:inherit}dialog p{margin:8px 0}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:3}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<section id="home"><img class="logo" src="logo.png" alt="Sarka-Sarki logo" onerror="this.remove()">
+<h1>सरका-सरकी</h1><p>Sarka-Sarki</p>
+<button class="main" data-a="modes">Play</button><button data-a="settings">Settings</button><button data-a="about">About game</button></section>
+<section id="modes"><h2>Choose a mode</h2><button class="main" data-a="cpu">🤖 Play against computer</button>
+<button class="main" data-a="local">👥 Play with friend</button><button data-a="home">Back</button></section>
+<section id="setup"><h2>Players</h2><input id="name1" placeholder="Your name" maxlength="12"><input id="name2" placeholder="Friend’s name" maxlength="12">
+<div id="cpuopts"><select id="side"><option value="0">Side 1 (moves first)</option><option value="1">Side 2</option></select>
+<select id="level"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option><option value="expert">Expert</option></select></div>
+<button class="main" data-a="begin">Start game</button><button data-a="modes">Back</button></section>
+<section id="settings"><h2>Settings</h2><button data-a="sound"></button><button data-a="music"></button><button data-a="home">Back</button></section>
+<section id="game"><header><span id="n0" class="c0"></span><span id="n1" class="c1"></span><button data-a="menu" aria-label="Menu">⋮</button></header>
+<nav id="menu" hidden><button data-a="home">Home</button><button data-a="restart">Restart</button><button data-a="undo">Undo</button><button data-a="sound"></button><button data-a="rules">Rules</button><button data-a="exit">Exit</button></nav>
+<h2 id="status" aria-live="polite"></h2><svg id="board" viewBox="0 0 320 320"></svg></section>
+<dialog id="info"><h2>Rules</h2><p>Each player has 4 pieces. On your turn, move one piece to a connected empty point, up, down, left or right. No jumping or capturing.</p>
+<p>The first to line up all 4 pieces in one row or column wins.</p><form method="dialog"><button class="main">Close</button></form></dialog>
+<canvas id="fx"></canvas>
+<script>
+const Engine={
+ start:[[0,5,10,15],[3,6,9,12]],
+ lines:[0,1,2,3].flatMap(i=>[[0,1,2,3].map(j=>i*4+j),[0,1,2,3].map(j=>j*4+i)]),
+ adj:[...Array(16).keys()].map(p=>[p>3&&p-4,p<12&&p+4,p%4>0&&p-1,p%4<3&&p+1].filter(x=>x!==false)),
+ newBoard(){const b=Array(16).fill(-1);this.start.forEach((s,i)=>s.forEach(p=>b[p]=i));return b},
+ moves(b,s){const m=[];b.forEach((v,f)=>{if(v===s)for(const t of this.adj[f])if(b[t]<0)m.push([f,t])});return m},
+ apply(b,[f,t]){const n=b.slice();n[t]=n[f];n[f]=-1;return n},
+ winLine(b,s){return this.lines.find(l=>l.every(p=>b[p]===s))}
+};
+if(typeof module!=='undefined')module.exports=Engine;
+const AI={
+ levels:{easy:1,medium:2,hard:4,expert:7},
+ score(E,b,me){let v=0;const w=[0,1,6,30,0];
+  for(const l of E.lines){let a=0,o=0;for(const p of l){if(b[p]===me)a++;else if(b[p]>=0)o++}
+   if(!o)v+=w[a];if(!a)v-=w[o]}
+  return v+(E.moves(b,me).length-E.moves(b,1-me).length)*.5},
+ search(E,b,turn,d,alpha,beta){
+  if(E.winLine(b,1-turn))return -10000-d;
+  if(!d)return this.score(E,b,turn);
+  for(const m of E.moves(b,turn)){
+   const v=-this.search(E,E.apply(b,m),1-turn,d-1,-beta,-alpha);
+   if(v>alpha)alpha=v;if(alpha>=beta)break}
+  return alpha},
+ best(E,b,me,level,seen=[]){
+  const ms=E.moves(b,me).sort(()=>Math.random()-.5);
+  const win=ms.find(m=>E.winLine(E.apply(b,m),me));if(win)return win;
+  if(level==='easy'&&Math.random()<.4)return ms[0];
+  let top=-Infinity,pick=ms[0];
+  for(const m of ms){const n=E.apply(b,m);
+   const v=-this.search(E,n,1-me,this.levels[level]-1,-Infinity,Infinity)-8*seen.filter(s=>s===n.join()).length;
+   if(v>top){top=v;pick=m}}
+  return pick}
+};
+if(typeof module!=='undefined')module.exports=AI;
+const Sound={ctx:null,timer:null,
+ get(k){try{return localStorage.getItem(k)}catch{return null}},
+ set(k,v){try{localStorage.setItem(k,v)}catch{}},
+ tone(f,d=.1,at=0,vol=.15){this.ctx??=new(window.AudioContext||window.webkitAudioContext)();this.ctx.resume();
+  const c=this.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;
+  o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(c.destination);o.start(t);o.stop(t+d)},
+ play(n){if(this.get('sound')==='off')return;
+  ({click:[500],select:[660],move:[330,440],turn:[520],win:[523,659,784,1047,784,1047]})[n]
+  .forEach((f,i)=>this.tone(f,n==='win'?.3:.1,i*(n==='win'?.15:.06)))},
+ music(){clearInterval(this.timer);if(this.get('music')!=='on')return;let i=0;
+  this.timer=setInterval(()=>this.tone([262,330,392,440,392,330][i++%6],.5,0,.04),450)}
+};
+const $=s=>document.querySelector(s),SVG='http://www.w3.org/2000/svg';
+let mode,level,human=0,names,board,turn,sel=null,history=[],over,timer;
+const xy=p=>[40+(p%4)*80,40+(p/4|0)*80];
+function show(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);$('#menu').hidden=true}
+function el(tag,a,parent){const e=document.createElementNS(SVG,tag);for(const k in a)e.setAttribute(k,a[k]);parent.append(e);return e}
+let pieces=[],dots=[];
+function build(){const s=$('#board');s.innerHTML='';
+ for(let i=0;i<4;i++){const c=40+i*80;el('path',{d:`M40 ${c}H280M${c} 40V280`,class:'line'},s)}
+ dots=board.map((_,p)=>{const[x,y]=xy(p);return el('circle',{cx:x,cy:y,r:9,class:'dot'},s)});
+ pieces=[];board.forEach((v,p)=>{if(v<0)return;const g=el('g',{class:'piece p'+v},s);
+  el('circle',{r:25},g);el('text',{y:7},g).textContent=v+1;pieces.push({g,p,v})});
+ board.forEach((_,p)=>{const[x,y]=xy(p);el('circle',{cx:x,cy:y,r:38,fill:'transparent'},s).onclick=()=>tap(p)})}
+function draw(){
+ const legal=sel===null?[]:Engine.adj[sel].filter(t=>board[t]<0);
+ dots.forEach((d,p)=>d.classList.toggle('legal',legal.includes(p)));
+ pieces.forEach(q=>{const[x,y]=xy(q.p);q.g.style.transform=`translate(${x}px,${y}px)`;q.g.classList.toggle('sel',q.p===sel)});
+ [0,1].forEach(i=>{const c=$('#n'+i);c.textContent=`${names[i]} (4)`;c.classList.toggle('on',!over&&turn===i)});
+ $('#status').textContent=over?`🏆 ${names[turn]} wins!`:mode==='cpu'&&turn!==human?'Computer is thinking…':`${names[turn]}’s turn`}
+function tap(p){if(over||(mode==='cpu'&&turn!==human))return;
+ if(board[p]===turn){sel=sel===p?null:p;Sound.play('select')}
+ else if(sel!==null&&board[p]<0&&Engine.adj[sel].includes(p))return move([sel,p]);
+ draw()}
+function move(m){history.push({board,turn});board=Engine.apply(board,m);pieces.find(q=>q.p===m[0]).p=m[1];sel=null;Sound.play('move');
+ const line=Engine.winLine(board,turn);
+ if(line){over=true;line.forEach(p=>dots[p].classList.add('legal'));pieces.forEach(q=>q.g.classList.toggle('won',line.includes(q.p)));Sound.play('win');fireworks()}
+ else{turn=1-turn;setTimeout(()=>Sound.play('turn'),160);cpu()}
+ draw()}
+function cpu(){clearTimeout(timer);if(mode!=='cpu'||turn===human||over)return;
+ timer=setTimeout(()=>move(AI.best(Engine,board,turn,level,history.map(h=>h.board.join()))),500)}
+function restart(){clearTimeout(timer);board=Engine.newBoard();turn=0;sel=null;history=[];over=false;build();draw();cpu()}
+function undo(){if(!history.length)return;clearTimeout(timer);let h;
+ do{h=history.pop();board=h.board;turn=h.turn}while(mode==='cpu'&&turn!==human&&history.length);
+ sel=null;over=false;build();draw();cpu()}
+function setup(m){mode=m;show('setup');$('#name2').hidden=m==='cpu';$('#cpuopts').hidden=m!=='cpu'}
+function begin(){const a=$('#name1').value.trim()||'Player 1',b=$('#name2').value.trim()||'Player 2';
+ if(mode==='cpu'){human=+$('#side').value;level=$('#level').value;names=human?['Computer',a]:[a,'Computer']}else names=[a,b];
+ show('game');restart()}
+function fireworks(){const c=$('#fx'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;let ps=[],f=0;
+ (function step(){x.clearRect(0,0,c.width,c.height);
+  if(f%18===0&&f<120){const cx=Math.random()*c.width,cy=Math.random()*c.height*.6,h=Math.random()*360;
+   for(let i=0;i<36;i++){const a=i/36*6.28,s=2+Math.random()*3;ps.push({x:cx,y:cy,dx:Math.cos(a)*s,dy:Math.sin(a)*s,l:50,h})}}
+  ps=ps.filter(p=>p.l-->0);for(const p of ps){p.x+=p.dx;p.y+=p.dy;p.dy+=.07;x.fillStyle=`hsl(${p.h} 90% 55%)`;x.fillRect(p.x,p.y,5,5)}
+  if(++f<180&&over&&!$('#game').hidden)requestAnimationFrame(step);else x.clearRect(0,0,c.width,c.height)})()}
+function label(){for(const k of['sound','music']){const on=k==='sound'?Sound.get(k)!=='off':Sound.get(k)==='on';
+ document.querySelectorAll(`[data-a=${k}]`).forEach(b=>b.textContent=`${k==='sound'?'Sound':'Music'}: ${on?'on':'off'}`)}}
+const sure=t=>over||!history.length||confirm(t);
+const home=()=>{clearTimeout(timer);show('home')};
+const actions={modes:()=>show('modes'),settings:()=>show('settings'),about:()=>$('#info').showModal(),rules:()=>$('#info').showModal(),
+ cpu:()=>setup('cpu'),local:()=>setup('local'),begin,undo,
+ menu:()=>$('#menu').hidden=!$('#menu').hidden,
+ home:()=>{if($('#game').hidden||sure('Leave this game?'))home()},
+ restart:()=>{if(sure('Restart this game?'))restart()},
+ exit:()=>{if(sure('Exit this game?')){home();window.close()}},
+ sound:()=>{Sound.set('sound',Sound.get('sound')==='off'?'on':'off');label()},
+ music:()=>{Sound.set('music',Sound.get('music')==='on'?'off':'on');Sound.music();label()}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;
+ if(b.dataset.a!=='menu')$('#menu').hidden=true;actions[b.dataset.a]();Sound.play('click')});
+document.addEventListener('pointerdown',()=>Sound.music(),{once:true});
+label();show('home');
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body></html>
