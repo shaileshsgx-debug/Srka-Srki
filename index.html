@@ -119,8 +119,8 @@ function move(m){history.push({board,turn});board=Engine.apply(board,m);pieces.f
  draw()}
 function cpu(){clearTimeout(timer);if(mode!=='cpu'||turn===human||over)return;
  timer=setTimeout(()=>move(AI.best(Engine,board,turn,level,history.map(h=>h.board.join()))),500)}
-function restart(){clearTimeout(timer);board=Engine.newBoard();turn=0;sel=null;history=[];over=false;build();draw();cpu()}
-function undo(){if(!history.length)return;clearTimeout(timer);let h;
+function restart(){clockDrawResult=false;clearTimeout(timer);board=Engine.newBoard();turn=0;sel=null;history=[];over=false;build();draw();cpu()}
+function undo(){if(!history.length)return;clockDrawResult=false;clearTimeout(timer);let h;
  do{h=history.pop();board=h.board;turn=h.turn}while(mode==='cpu'&&turn!==human&&history.length);
  sel=null;over=false;build();draw();cpu()}
 function setup(m){mode=m;show('setup');$('#name2').hidden=m==='cpu';$('#cpuopts').hidden=m!=='cpu'}
@@ -151,26 +151,98 @@ document.addEventListener('pointerdown',()=>Sound.music(),{once:true});
 label();show('home');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
  </script>
- <script>
-let left=5,tick,lastBoard,lastTurn;
-const oldDraw=draw;
-draw=function(){
-  oldDraw();
-  if(board!==lastBoard||turn!==lastTurn||over){
-    lastBoard=board;lastTurn=turn;left=5;
-    clearInterval(tick);
-    if(!over&&!(mode==='cpu'&&turn!==human))tick=setInterval(countDown,1000);
+
+<script>
+// Five-second turn clock. This is kept separate from the computer-AI timer.
+let turnClockLeft = 5;
+let turnClockInterval = null;
+let clockBoard = null;
+let clockTurn = null;
+let clockDrawResult = false;
+
+const drawWithoutClock = draw;
+
+function stopTurnClock() {
+  if (turnClockInterval !== null) {
+    clearInterval(turnClockInterval);
+    turnClockInterval = null;
   }
-  showTime();
+}
+
+function showTurnClock() {
+  if (over || !names || $('#game').hidden) return;
+  if (mode === 'cpu' && turn !== human) return;
+  $('#status').textContent = `${names[turn]}’s turn ⏱ ${turnClockLeft}`;
+}
+
+function finishAsDraw() {
+  clockDrawResult = true;
+  over = true;
+  stopTurnClock();
+  drawWithoutClock();
+  $('#status').textContent = '🤝 Draw — no legal moves!';
+}
+
+draw = function() {
+  drawWithoutClock();
+
+  const changed = board !== clockBoard || turn !== clockTurn;
+  if (changed) {
+    clockBoard = board;
+    clockTurn = turn;
+    turnClockLeft = 5;
+    stopTurnClock();
+  }
+
+  if (over || $('#game').hidden || (mode === 'cpu' && turn !== human)) {
+    stopTurnClock();
+    return;
+  }
+
+  // Restart the clock after undo/restart, or whenever a new turn begins.
+  if (turnClockInterval === null) {
+    showTurnClock();
+    turnClockInterval = setInterval(() => {
+      if ($('#game').hidden) {
+        stopTurnClock();
+        return;
+      }
+
+      // Pause, rather than consume time, while the menu or Rules dialog is open.
+      if ($('#info').open || !$('#menu').hidden) return;
+
+      turnClockLeft -= 1;
+      if (turnClockLeft > 0) {
+        showTurnClock();
+        return;
+      }
+
+      const next = 1 - turn;
+
+      // If neither side can move, end cleanly instead of endlessly passing turns.
+      if (Engine.moves(board, turn).length === 0 &&
+          Engine.moves(board, next).length === 0) {
+        finishAsDraw();
+        return;
+      }
+
+      sel = null;
+      turn = next;
+      Sound.play('turn');
+      draw();
+      cpu();
+    }, 1000);
+  }
+
+  showTurnClock();
 };
-function showTime(){
-  if(!over&&!(mode==='cpu'&&turn!==human))$('#status').textContent=`${names[turn]}’s turn ⏱ ${left}`;
-}
-function countDown(){
-  if($('#game').hidden){clearInterval(tick);return}
-  if($('#info').open||!$('#menu').hidden)return;
-  if(--left>0){showTime();return}
-  sel=null;turn=1-turn;Sound.play('turn');draw();cpu();
-}
- </script>
+
+// Keep the draw result visible after the normal renderer updates the status.
+const originalStatusDraw = draw;
+draw = function() {
+  originalStatusDraw();
+  if (clockDrawResult) $('#status').textContent = '🤝 Draw — no legal moves!';
+};
+</script>
+
 </body></html>
