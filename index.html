@@ -150,5 +150,26 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 document.addEventListener('pointerdown',()=>Sound.music(),{once:true});
 label();show('home');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-</script>
+ <script>
+let left=5,tick,lastBoard,lastTurn;
+const oldDraw=draw;
+draw=function(){
+  oldDraw();
+  if(board!==lastBoard||turn!==lastTurn||over){
+    lastBoard=board;lastTurn=turn;left=5;
+    clearInterval(tick);
+    if(!over&&!(mode==='cpu'&&turn!==human))tick=setInterval(countDown,1000);
+  }
+  showTime();
+};
+function showTime(){
+  if(!over&&!(mode==='cpu'&&turn!==human))$('#status').textContent=`${names[turn]}’s turn ⏱ ${left}`;
+}
+function countDown(){
+  if($('#game').hidden){clearInterval(tick);return}
+  if($('#info').open||!$('#menu').hidden)return;
+  if(--left>0){showTime();return}
+  sel=null;turn=1-turn;Sound.play('turn');draw();cpu();
+}
+ </script>
 </body></html>
